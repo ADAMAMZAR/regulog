@@ -10,6 +10,10 @@ has been published to PyPI or crates.io yet.
 ## [Unreleased]
 
 ### Added
+- CrewAI: `RegulogToolCallHook`, a before-tool-call hook that blocks any tool call regulog does not release, failing closed on errors (#83).
+- PydanticAI adapter (#33): `regulog_integrations.pydantic_ai` exposes the verifier and regulation retriever as typed `Tool`s, adds `RegulogOutputGuard` as an output validator that fails closed when the agent's final output is not released, and works with `ComplianceGate`-guarded typed action tools. New `pydantic-ai` extra, offline finance example (`examples/finance/pydantic_ai_adviser.py`) and integrations docs page.
+- LangChain: `RegulogToolMiddleware`, an `AgentMiddleware` for `create_agent(middleware=[...])` that blocks any tool call regulog does not release (#84).
+- regulog-server `auth_mode=api_keys`: several clients, each with its own API key stored only as a SHA-256 digest, a client id and scopes (`verify`, `proofs:read`, `proofs:replay`, `rule-packs:read`, `metrics:read`, `admin`), enforced per route (401/403). Stored proofs are scoped to the client that made them. New `protect_metrics` setting puts `/v1/metrics` behind auth. Existing modes are unchanged (#46).
 - **A stability policy for the `/v1` HTTP API** (`documentation/docs/reference/api-versioning.md`):
   the OpenAPI spec is committed, and CI fails on a breaking change unless the pull request
   has the `breaking-change` label ([#48](https://github.com/esploro-group/regulog/issues/48)).
@@ -33,6 +37,9 @@ has been published to PyPI or crates.io yet.
   before (#62).
 
 ### Fixed (correctness and fail-open bugs)
+- Framework adapter install hints and docs now use source-checkout commands; retrieval is an opt-in `search` extra, with clean-install CI checks that the PydanticAI extra excludes torch, transformers and spaCy (#116).
+- Model failures now escalate each affected judge principle with a reason; proof generation preserves refusal text and provider error types, and fact extraction rejects unusable replies. Added offline failure matrices and opt-in simllm checks (#98).
+- **Persisted CLI records store a rule-pack content hash** ([#7](https://github.com/esploro-group/regulog/issues/7)): `regulog verify --persist` now records the SHA-256 content hash of the resolved regulations in `rule_pack_digests` instead of the rules-file path or pack name, and `regulog replay` reports `rule_pack_digest_drift` (with the stored and current digests) when the rules have changed since the proof was recorded.
 - **The four `.claude/skills/` skills have front matter** ([#95](https://github.com/esploro-group/regulog/issues/95)): `name` and a "Use when"
   description, so Claude Code no longer shows only the folder name. `check_plugin.py`
   now checks `.claude/skills/` too, and `regulog-check`'s description says when to use

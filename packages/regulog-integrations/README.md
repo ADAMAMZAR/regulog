@@ -1,30 +1,50 @@
 # regulog-integrations
 
-> Framework adapters for [regulog](https://github.com/esploro-group/regulog). Drop the verification kernel into LangChain, LangGraph, CrewAI, AutoGen, Microsoft Agent Framework, and Claude Agent SDK pipelines without rewriting your agent code.
+> Framework adapters for [regulog](https://github.com/esploro-group/regulog). Drop the verification kernel into LangChain, LangGraph, CrewAI, AutoGen, Microsoft Agent Framework, PydanticAI, and Claude Agent SDK pipelines without rewriting your agent code.
 
 `regulog-integrations` is the bridge layer of the regulog toolkit. It does not invent a new agent framework. It surfaces the regulog compliance verifier and regulation retriever as native primitives in whichever framework you already use.
 
-Each adapter wraps the same components from [`regulog-core`](../regulog-core/) (the verifier) and [`regulog-search`](../regulog-search/) (regulation retrieval), so you get identical verdicts, citations and proof IDs whatever the host framework.
+Each adapter wraps the same components from [`regulog-core`](../regulog-core/) (the verifier) and [`regulog-search`](../regulog-search/) (optional regulation retrieval), so you get identical verdicts, citations and proof IDs whatever the host framework.
 
 ## Install
 
-> **Not yet on PyPI.** Install from a source checkout: `uv sync --all-packages`
-> at the repo root, or `pip install -e packages/regulog-integrations`. The `pip install` lines
-> below show the intended package and extras names.
-
-Each framework is an opt-in extra, so missing dependencies do not break the import:
+The regulog packages are not on PyPI. Install [uv](https://docs.astral.sh/uv/),
+obtain a source checkout, and run one of these commands at its root. Python 3.12
+is used by the adapter CI matrix; some extras require at least Python 3.10 or 3.11.
+`--frozen` uses the versions in the checkout's `uv.lock`.
 
 ```bash
-pip install regulog-integrations[langchain]
-pip install regulog-integrations[langgraph]
-pip install regulog-integrations[crewai]
-pip install regulog-integrations[autogen]     # autogen-agentchat 0.4+, Python 3.10+
-pip install regulog-integrations[claude]      # Claude Agent SDK, Python 3.10+
-pip install regulog-integrations[agent-framework]  # Microsoft Agent Framework, Python 3.11+
-pip install regulog-integrations[all]         # everything above
+uv sync --frozen --package regulog-integrations --extra langchain
+uv sync --frozen --package regulog-integrations --extra langgraph
+uv sync --frozen --package regulog-integrations --extra crewai
+uv sync --frozen --package regulog-integrations --extra autogen
+uv sync --frozen --package regulog-integrations --extra claude
+uv sync --frozen --package regulog-integrations --extra pydantic-ai
+uv sync --frozen --package regulog-integrations --extra agent-framework
+uv sync --frozen --package regulog-integrations --extra all
 ```
 
-The base install only pulls `regulog-core` and `regulog-search`. Importing `regulog_integrations` always works, and individual submodules surface only when their extras are present.
+Run scripts with `uv run --no-sync python your_script.py` to keep the selected
+extras. Gates and verification with supplied rules require only `regulog-core`,
+Pydantic and structlog plus your framework. In particular, the PydanticAI extra
+does not install torch, transformers or spaCy.
+
+Retrieval is separate, including when `--extra all` selects every framework.
+For `ZVectorSearchTool`, the bundled retrieval tools, graphs, crews and tool
+collections, add `--extra search` to the same command, for example:
+
+```bash
+uv sync --frozen --package regulog-integrations --extra pydantic-ai --extra search
+```
+
+This installs `regulog-search` and its ML dependencies. Passing your own
+`search_tool` also works without that extra. The retrieval snippets below need
+`search`; action gates and standalone verification tools do not.
+
+The repository root is a workspace, not an installable package. Installing only
+the integrations subdirectory with pip cannot resolve the unpublished sibling
+`regulog-core`. To use a separate environment, install both local directories
+explicitly; see the [installation guide](../../documentation/docs/getting-started/installation.md).
 
 ## Compatibility
 
@@ -42,13 +62,15 @@ product or a verifier error **fails closed**.
 | Microsoft Agent Framework | `agent-framework-core` 1.29.0 (pinned) | Function middleware for tool checks and agent middleware for approval records | Yes, `Agent.run()` with a scripted chat client | Scripted calls only | Verified offline on Python 3.12 |
 | AutoGen | `autogen-agentchat` 0.7.5, `autogen-ext` 0.7.5 (locked and newest) | `FunctionTool`s on an `AssistantAgent`; action guard (`ComplianceGate` + `FunctionTool`) | Yes: `AssistantAgent.run()` driven by `ReplayChatCompletionClient` | No: replayed function calls | Verified (ported from the 0.2 API, [#22](https://github.com/esploro-group/regulog/issues/22)) |
 | Claude Agent SDK | `claude-agent-sdk` 0.1.71 (locked); 0.2.195 (newest) | `PreToolUse` hook (`RegulogToolGuard`); in-process MCP server (`RegulogMcpServer`) | Partly: a real `ClaudeSDKClient` runs the hook and MCP server through the SDK's control protocol; a scripted transport plays the Claude Code CLI | No; the CLI applying the `deny` decision is not exercised either | Verified at the SDK boundary |
+| PydanticAI | `pydantic-ai-slim` 2.83.0 (locked and newest) | Typed `Tool`s (`RegulogComplianceTool`, `RegulogRegulationRetriever`); action guard (`ComplianceGate` + agent tool); output validator (`RegulogOutputGuard`) | Yes: `Agent.run()` driven by `FunctionModel` | No: scripted tool calls and outputs | Verified |
 
 "Locked" is the version in `uv.lock`, tested on Python 3.13. "Newest" is the newest release on
 2026-12-16, installed fresh with only that extra and tested on Python 3.12. The
 [Integrations workflow](../../.github/workflows/integrations.yml) repeats both for each row, with
-only that extra installed, on every push and weekly. Older versions inside each extra's range are
+that framework plus retrieval installed, on every push and weekly. Older versions inside each extra's range are
 not tested. The tests are `tests/test_e2e_<framework>.py`, and `tests/test_docs.py` runs every
-Python snippet in this README and in the integration docs.
+Python snippet in this README and in the integration docs. PydanticAI was added on 2026-12-23
+and tested against `pydantic-ai-slim` 2.83.0.
 
 What these tests cannot show: how a live model chooses tools and phrases a verdict. In every row the
 model's turns are scripted, so what is verified is everything regulog and the framework do with a
@@ -199,6 +221,19 @@ async for message in query(prompt="Can my client put £50,000 into Bitcoin?", op
     print(message)
 ```
 
+### PydanticAI
+
+```python
+from regulog_integrations.pydantic_ai import RegulogComplianceTool
+
+pydantic_check = RegulogComplianceTool(regulations=rules)
+print((await pydantic_check(
+    scenario="Buy £50,000 of Bitcoin",
+    client_profile={"knowledge_score": 2, "is_retail": True},
+))["verdict"])
+print(pydantic_check.as_tool().name)
+```
+
 ## What's in scope vs out of scope
 
 **In scope (`regulog-integrations`):**
@@ -207,6 +242,7 @@ async for message in query(prompt="Can my client put £50,000 into Bitcoin?", op
 - `regulog_integrations.langgraph`: `ComplianceGraphBuilder`, `ComplianceState`, `build_compliance_graph`.
 - `regulog_integrations.crewai`: `RegulogComplianceCrewTool`, `RegulogSearchCrewTool`, `ComplianceAgent`, `RegulationSearchTask`, `ComplianceVerifyTask`, `ComplianceCrew`.
 - `regulog_integrations.autogen`: `compliance_tools`, `RegulogComplianceAssistant`.
+- `regulog_integrations.pydantic_ai`: `RegulogComplianceTool`, `RegulogRegulationRetriever`, `RegulogOutputGuard`, `compliance_tools`.
 - `regulog_integrations.claude_sdk`: `RegulogMcpServer`, `RegulogToolGuard`, `regulog_tool`.
 - `regulog_integrations.agent_sdk_config`: `RegulogAgentOptions` for the Claude Agent SDK.
 

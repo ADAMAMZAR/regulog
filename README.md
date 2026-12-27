@@ -89,7 +89,7 @@ Claude Code, Codex, Cursor and Gemini CLI, and the MCP tools: [Coding agents](do
 regulog is the **agent integration layer** for regulated-finance compliance. It gives a fintech
 team three things:
 
-- **Drop-in adapters** for LangChain, LangGraph, CrewAI, AutoGen and the Claude Agent SDK, so an
+- **Drop-in adapters** for LangChain, LangGraph, CrewAI, AutoGen, PydanticAI and the Claude Agent SDK, so an
   adviser, trading or onboarding agent checks an action before it takes it.
 - **A dual-engine runtime.** Rules are written as Datalog, so every verdict comes with a
   derivation: which rule fired on which facts. A second, human-readable audit trail is produced
@@ -109,7 +109,7 @@ open-source finance tools.
 | Question it answers | Is this action compliant with these provisions, given these facts? | May my agent take this action now? |
 | Input | Typed facts (a flat mapping; a missing fact is unknown) | The agent's tool call or draft text, plus a client profile |
 | Rules | Rule packs citing verbatim, sha256-pinned regulation; drafts, no legal review yet | carveout packs (`carveout:<pack-id>`), or regulog's own illustrative paraphrased sample rules |
-| Output | `compliant`, `violation`, `escalate` or `not_applicable`, with cited provisions and a reproducible `decision_id` | `released`, `blocked`, `escalated` or `refused`, delivered inside LangChain, LangGraph, CrewAI, AutoGen or the Claude Agent SDK, with a replayable proof record |
+| Output | `compliant`, `violation`, `escalate` or `not_applicable`, with cited provisions and a reproducible `decision_id` | `released`, `blocked`, `escalated` or `refused`, delivered inside LangChain, LangGraph, CrewAI, AutoGen, PydanticAI or the Claude Agent SDK, with a replayable proof record |
 | Use it when | You need the verdict itself: a backend check, a CI gate, an audit record, a Lean certificate | You want an agent's actions checked before they happen, in the framework you already use |
 
 Use them together: carveout decides, regulog wires the decision into the agent.
@@ -186,7 +186,7 @@ obligations and prohibitions from text or PDFs and emit Datalog skeletons for re
 Offline mode is deterministic extraction plus generic templates; an LLM mode runs only
 when you provide `OPENAI_API_KEY`. Either way, a person reviews the encoding.
 
-**Gate an agent's tool calls.** Adapters for LangChain, LangGraph, CrewAI, AutoGen and
+**Gate an agent's tool calls.** Adapters for LangChain, LangGraph, CrewAI, AutoGen, PydanticAI and
 the Claude Agent SDK. Below, a scripted LangGraph agent (no LLM) proposes a
 `place_order` call; regulog's LangGraph adapter blocks the Bitcoin order and lets the
 index-fund order through.
@@ -346,6 +346,7 @@ flowchart LR
         LG["LangGraph"]
         CR["CrewAI"]
         AG["AutoGen"]
+        PA["PydanticAI"]
         CS["Claude Agent SDK"]
     end
     subgraph Coding["Coding agents"]
@@ -364,8 +365,10 @@ flowchart LR
     V --> PR[("Proof records, replayable")]
 ```
 
-In a checkout, `uv sync --all-packages --all-extras` installs every adapter. The packages are not
-on PyPI yet; once they are, `pip install "regulog-integrations[<extra>]"` installs one. Each
+From a checkout, `uv sync --frozen --package regulog-integrations --extra pydantic-ai`
+installs the PydanticAI adapter; substitute any framework extra below. The packages are not
+on PyPI yet. Add `--extra search` for retrieval and its ML dependencies; gates and verification
+with supplied rules need neither. Run scripts with `uv run --no-sync python your_script.py`. Each
 adapter offers regulog as a tool the model can call, and `ComplianceGate` guards the action itself: wrap the function that places
 the order or sends the promotion, and it only runs when regulog releases the call.
 
@@ -375,6 +378,7 @@ the order or sends the promotion, and it only runs when regulog releases the cal
 | LangGraph | `langgraph` | `build_compliance_graph()` | `langgraph` 1.0.7; newest 1.3.3 | Graph nodes; guarded tool in `ToolNode` | Yes (compiled graphs) | No (no LLM node) | Verified |
 | CrewAI | `crewai` | `ComplianceCrew`, `RegulogComplianceCrewTool` | `crewai` 1.9.0; newest 1.15.52 | Tools; guarded `@tool` | Yes (`Crew.kickoff()` + scripted `BaseLLM`) | No | Verified |
 | AutoGen | `autogen` | `compliance_tools()`, `RegulogComplianceAssistant` | `autogen-agentchat` 0.7.5 (newest) | `FunctionTool`s; guarded `FunctionTool` | Yes (`AssistantAgent` + `ReplayChatCompletionClient`) | No | Verified |
+| PydanticAI | `pydantic-ai` | `RegulogComplianceTool`, `RegulogRegulationRetriever`, `RegulogOutputGuard` | `pydantic-ai-slim` 2.83.0 | Typed `Tool`s; guarded agent tool; output validator | Yes (`Agent.run()` + `FunctionModel`) | No | Verified |
 | Claude Agent SDK | `claude` | `RegulogToolGuard`, `RegulogMcpServer`, `RegulogAgentOptions` | `claude-agent-sdk` 0.1.71; newest 0.2.195 | `PreToolUse` hook; in-process MCP server | Partly (real SDK client, scripted CLI transport) | No | Verified at the SDK boundary |
 
 "Verified" means a test builds a real agent in that framework, with the framework's own offline or
@@ -452,7 +456,7 @@ regulog is **experimental (v0.3)**. Please read this before relying on it.
 | [`regulog-runtime`](packages/regulog-runtime/) | `regulog_runtime` | Engine interfaces, Soufflé / Squirrel / Python engines, LLM-driven dual-engine `ComplianceEngine` |
 | [`regulog-llm`](packages/regulog-llm/) | `regulog_llm` | OpenAI and Ollama adapters, prompt builders |
 | [`regulog-pipeline`](packages/regulog-pipeline/) | `regulog_pipeline` | PDF-to-rules agents and verification objects |
-| [`regulog-integrations`](packages/regulog-integrations/) | `regulog_integrations` | LangChain, LangGraph, CrewAI, AutoGen and Claude Agent SDK adapters |
+| [`regulog-integrations`](packages/regulog-integrations/) | `regulog_integrations` | LangChain, LangGraph, CrewAI, AutoGen, PydanticAI and Claude Agent SDK adapters |
 | [`regulog-cli`](packages/regulog-cli/) | `regulog_cli` | The `regulog` command |
 | [`regulog-server`](packages/regulog-server/) | `regulog_server` | FastAPI service (`regulog-server`) |
 | [`regulog`](packages/regulog/) | `regulog` | Meta-package that depends on all of the above |
@@ -490,7 +494,7 @@ against its source is as valuable as code. Read [CONTRIBUTING.md](CONTRIBUTING.m
 
 Thank you to everyone who has contributed:
 
-<a href="https://github.com/IagoCarvalho1" title="IagoCarvalho1"><img src="https://github.com/IagoCarvalho1.png?size=96" width="48" height="48" alt="IagoCarvalho1"></a> <a href="https://github.com/exitliqllm" title="exitliqllm"><img src="https://github.com/exitliqllm.png?size=96" width="48" height="48" alt="exitliqllm"></a> <a href="https://github.com/techkayacodes" title="techkayacodes"><img src="https://github.com/techkayacodes.png?size=96" width="48" height="48" alt="techkayacodes"></a> <a href="https://github.com/aswinprem77" title="aswinprem77"><img src="https://github.com/aswinprem77.png?size=96" width="48" height="48" alt="aswinprem77"></a><a href="https://github.com/DEMONCODEX" title="DEMONCODEX"><img src="https://github.com/DEMONCODEX.png?size=96" width="48" height="48" alt="DEMONCODEX"></a><a href="https://github.com/anjalisrgi" title="anjalisrgi"><img src="https://github.com/anjalisrgi.png?size=96" width="48" height="48" alt="anjalisrgi"></a><a href="https://github.com/mahdi-taghi" title="mahdi-taghi"><img src="https://github.com/mahdi-taghi.png?size=96" width="48" height="48" alt="mahdi-taghi"></a>
+<a href="https://github.com/IagoCarvalho1" title="IagoCarvalho1"><img src="https://github.com/IagoCarvalho1.png?size=96" width="48" height="48" alt="IagoCarvalho1"></a> <a href="https://github.com/exitliqllm" title="exitliqllm"><img src="https://github.com/exitliqllm.png?size=96" width="48" height="48" alt="exitliqllm"></a> <a href="https://github.com/techkayacodes" title="techkayacodes"><img src="https://github.com/techkayacodes.png?size=96" width="48" height="48" alt="techkayacodes"></a> <a href="https://github.com/aswinprem77" title="aswinprem77"><img src="https://github.com/aswinprem77.png?size=96" width="48" height="48" alt="aswinprem77"></a><a href="https://github.com/DEMONCODEX" title="DEMONCODEX"><img src="https://github.com/DEMONCODEX.png?size=96" width="48" height="48" alt="DEMONCODEX"></a><a href="https://github.com/anjalisrgi" title="anjalisrgi"><img src="https://github.com/anjalisrgi.png?size=96" width="48" height="48" alt="anjalisrgi"></a><a href="https://github.com/mahdi-taghi" title="mahdi-taghi"><img src="https://github.com/mahdi-taghi.png?size=96" width="48" height="48" alt="mahdi-taghi"></a><a href="https://github.com/nosmile99" title="nosmile99"><img src="https://github.com/nosmile99.png?size=96" width="48" height="48" alt="nosmile99"></a><a href="https://github.com/dantebo3010" title="dantebo3010"><img src="https://github.com/dantebo3010.png?size=96" width="48" height="48" alt="dantebo3010"></a><a href="https://github.com/zjh2008" title="zjh2008"><img src="https://github.com/zjh2008.png?size=96" width="48" height="48" alt="zjh2008"></a><a href="https://github.com/jishnu1202" title="jishnu1202"><img src="https://github.com/jishnu1202.png?size=96" width="48" height="48" alt="jishnu1202"></a>
 
 Want to join them? Pick a [good first issue](https://github.com/esploro-group/regulog/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee), comment to claim it, and see [CONTRIBUTING.md](CONTRIBUTING.md).
 Your merged work also counts toward **[Esploro talent](https://github.com/esploro-group/talent)**, the hub where organisations find and hire people who have shipped esploro-group projects.

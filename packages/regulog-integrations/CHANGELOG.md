@@ -5,6 +5,9 @@ All notable changes to `regulog-integrations` are recorded here. Format: [Keep a
 ## [Unreleased]
 
 ### Added
+- CrewAI: `RegulogToolCallHook`, a before-tool-call hook that blocks any tool call regulog does not release, failing closed on errors (#83).
+- PydanticAI adapter: `RegulogComplianceTool` and `RegulogRegulationRetriever` as typed PydanticAI `Tool`s, `RegulogOutputGuard` as an output validator (raises `ModelRetry` unless regulog releases the output, and fails closed), and `compliance_tools()`. Guarded actions use `ComplianceGate.guard`, which keeps the function's typed schema. New `pydantic-ai` extra (Python 3.10+), offline end-to-end tests with `FunctionModel`, and a docs page. Fixes #33.
+- LangChain: `RegulogToolMiddleware`, an `AgentMiddleware` for `create_agent(middleware=[...])` that blocks any tool call regulog does not release (#84).
 - Microsoft Agent Framework adapter: `RegulogFunctionMiddleware` checks each function call with regulog before it runs, and `RegulogApprovalAudit` records each tool-approval decision as a regulog proof record (#82).
 - LangGraph: configure the retrieval `top_k` when building the compliance graph (default 5), or override it in the graph state per invocation. Fixes #14.
 - `regulog_integrations.base.ComplianceGate`: `gate.guard(fn)` wraps an action so it only runs when regulog releases it; works as a LangChain, LangGraph `ToolNode`, CrewAI or AutoGen tool. Also `verify_payload`, `format_verdict`, `ComplianceBlocked`.
@@ -20,6 +23,7 @@ All notable changes to `regulog-integrations` are recorded here. Format: [Keep a
 - Every adapter fails closed: a verifier or search error gives an `escalated`, non-compliant result instead of raising.
 
 ### Fixed
+- Replace unavailable PyPI install commands with source-checkout instructions; make `regulog-search` an explicit `search` extra and import it only when a default retriever is requested. Add dependency and clean-install regression checks for the PydanticAI extra (#116).
 - LangChain: `tool.invoke()` raised `TypeError`, and the model was shown a single `kwargs` argument, so the scenario never reached the verifier.
 - CrewAI: `ComplianceCrew` never gave its agent the regulog tools and dropped `kickoff(inputs=...)`, so the model answered without running regulog.
 - `RegulogAgentOptions.for_demo(max_turns=...)` raised `TypeError`.

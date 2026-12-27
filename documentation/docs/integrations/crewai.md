@@ -8,9 +8,22 @@ Tested with `crewai` 1.9.0 (locked) and 1.15.52 (newest): a real `Crew.kickoff()
 
 ## Install
 
+From a regulog source checkout with [uv](https://docs.astral.sh/uv/) installed,
+run this at the repository root (regulog is not on PyPI):
+
 ```bash
-pip install "regulog-integrations[crewai]"
+uv sync --frozen --package regulog-integrations --extra crewai
 ```
+
+Run scripts with `uv run --no-sync python your_script.py`. Gates and verification
+with supplied rules do not need retrieval. For the retrieval examples below, use:
+
+```bash
+uv sync --frozen --package regulog-integrations --extra crewai --extra search
+```
+
+The `search` extra installs `regulog-search` and its ML dependencies. A custom
+`search_tool` can be supplied without it. See [installation options](../getting-started/installation.md).
 
 Source: [`regulog_integrations/crewai.py`](https://github.com/esploro-group/regulog/blob/main/packages/regulog-integrations/src/regulog_integrations/crewai.py).
 
@@ -39,6 +52,42 @@ print(order_tool.run(product="Bitcoin", amount=50000))
 ```
 
 The order is not placed; the agent's observation is the regulog verdict (`BLOCKED`, `[COBS_22_2_1R] ...`, `Proof ID: REGULOG-...`). An unknown product or a verifier error also stops it (`ESCALATED: ...`).
+
+## Guard every tool with a hook
+
+`RegulogToolCallHook` checks CrewAI tool calls before execution without
+requiring each tool to be wrapped individually.
+
+Use the existing `gate` from the example above and register the hook
+for the duration of a crew run.
+
+```python
+from regulog_integrations.crewai import RegulogToolCallHook
+
+def kickoff_with_checks(crew):
+    with RegulogToolCallHook(gate=gate):
+        return crew.kickoff()
+```
+
+The context manager registers the hook on entry and unregisters it on
+exit, including when the crew raises an exception.
+
+By default, the hook checks every tool. Pass `tools=["place_order"]` to
+restrict checks to named tools. A custom `describe(tool_name, tool_input)`
+callback can provide the scenario to verify. Without it, the hook uses
+the `scenario` input if present, or the tool name and JSON arguments.
+
+A pinned client profile takes precedence over any profile supplied in
+the tool input.
+
+For guarded calls, execution continues only when `compliant` is true
+and the verdict is `released`. Blocked, escalated and refused verdicts
+stop execution. Errors during verification or scenario construction
+also block execution.
+
+CrewAI shows a generic message when a hook blocks a tool call.
+Inspect `gate.decisions` for the full verdict, reasons and proof ID
+when available.
 
 ## The regulog tools
 
@@ -82,7 +131,7 @@ print(result)
 
 `ComplianceCrew(search_tool=None, verifier=None, llm=None, regulations=None, verbose=False)`. Accessors: `crew.crew` (the `crewai.Crew`), `crew.compliance_agent.agent`, `crew.search_task.task`, `crew.verify_task.task`, `crew.tools`. `ComplianceAgent`, `RegulationSearchTask` and `ComplianceVerifyTask` are the parts, if you want to assemble your own crew.
 
-For tests, pass a `crewai.BaseLLM` subclass that replays fixed turns as `llm=`; see `tests/test_e2e_crewai.py`.
+For tests, pass a `crewai.BaseLLM` subclass that returns fixed turns as `llm=`; see `tests/test_e2e_crewai.py`.
 
 ---
 
@@ -90,7 +139,7 @@ For tests, pass a `crewai.BaseLLM` subclass that replays fixed turns as `llm=`; 
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `ImportError: CrewAI is not installed` | Extra not installed. | `pip install "regulog-integrations[crewai]"` |
+| `ImportError: CrewAI is not installed` | Extra not installed. | `uv sync --frozen --package regulog-integrations --extra crewai` |
 | Constructing an agent asks for `OPENAI_API_KEY` | CrewAI resolves its default LLM when an agent is built without `llm=`. | Pass `llm=`. |
 | The crew answers without calling `regulog_compliance` | The model ignored the tool. | Guard the action itself with `ComplianceGate`. |
 

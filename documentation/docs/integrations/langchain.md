@@ -1,6 +1,6 @@
 # LangChain
 
-> regulog as LangChain `BaseTool`s, plus a guard that stops an action tool unless regulog releases it. Works with `langchain.agents.create_agent`, LangGraph's `ToolNode`, and any runnable that takes tools.
+> regulog as LangChain `BaseTool`s, plus a guard and an agent middleware that stop an action tool unless regulog releases it. Works with `langchain.agents.create_agent`, LangGraph's `ToolNode`, and any runnable that takes tools.
 
 Tested with `langchain` 1.2.7 / `langchain-core` 1.2.7 (locked) and 1.7.0 / 1.9.5 (newest): a real `create_agent` agent driven by LangChain's `GenericFakeChatModel` (scripted tool calls, no API key). See the [compatibility matrix](index.md#compatibility).
 
@@ -8,9 +8,22 @@ Tested with `langchain` 1.2.7 / `langchain-core` 1.2.7 (locked) and 1.7.0 / 1.9.
 
 ## Install
 
+From a regulog source checkout with [uv](https://docs.astral.sh/uv/) installed,
+run this at the repository root (regulog is not on PyPI):
+
 ```bash
-pip install "regulog-integrations[langchain]"
+uv sync --frozen --package regulog-integrations --extra langchain
 ```
+
+Run scripts with `uv run --no-sync python your_script.py`. Gates and verification
+with supplied rules do not need retrieval. For the retrieval examples below, use:
+
+```bash
+uv sync --frozen --package regulog-integrations --extra langchain --extra search
+```
+
+The `search` extra installs `regulog-search` and its ML dependencies. A custom
+`search_tool` can be supplied without it. See [installation options](../getting-started/installation.md).
 
 Source: [`regulog_integrations/langchain.py`](https://github.com/esploro-group/regulog/blob/main/packages/regulog-integrations/src/regulog_integrations/langchain.py).
 
@@ -48,6 +61,23 @@ Proof ID: REGULOG-...
 ```
 
 An unknown product or a verifier error also stops the action (`ESCALATED: ...`). Pass `on_block="raise"` to `ComplianceGate` to raise `ComplianceBlocked` instead.
+
+## Guard every tool with middleware
+
+On LangChain 1.x, `RegulogToolMiddleware` checks each tool call an agent makes, so the action tools themselves need no wrapping. A call regulog does not release never runs; the model gets an error `ToolMessage` with the verdict, the rules that fired and the proof ID.
+
+```python
+from langchain_core.tools import StructuredTool
+from regulog_integrations.langchain import RegulogToolMiddleware
+
+middleware = RegulogToolMiddleware(
+    gate, describe=lambda name, args: f"Buy £{args['amount']:,} of {args['product']}",
+)
+plain_order_tool = StructuredTool.from_function(place_order)
+print(type(middleware).__name__, plain_order_tool.name)
+```
+
+Pass it to the agent with `create_agent(model, tools=[plain_order_tool], middleware=[middleware])`. Without `describe=`, the scenario is the call's `scenario` argument, or else the tool name and its JSON arguments. `tools=["place_order"]` checks only the named tools; by default every tool is checked. An error while describing or checking a call blocks it (fail closed), and every decision is recorded in `gate.decisions`. The middleware needs `langchain>=1.0`; on older LangChain the rest of this page still works.
 
 ## Check a scenario: `RegulogComplianceTool`
 
@@ -120,7 +150,7 @@ print(out["response"])
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `ImportError: LangChain is not installed` | Extra not installed. | `pip install "regulog-integrations[langchain]"` |
+| `ImportError: LangChain is not installed` | Extra not installed. | `uv sync --frozen --package regulog-integrations --extra langchain` |
 | Every verdict is `escalated` | No rules reached the verifier. | Pass `regulations=` or a verifier with a loaded search tool. |
 | The agent never calls the tool | The model ignored it. | Guard the action itself with `ComplianceGate`: then the action cannot run unchecked, whatever the model does. |
 
